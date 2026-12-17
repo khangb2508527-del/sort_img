@@ -1,0 +1,115 @@
+{
+  "created_at": "2026-12-04T14:16:55",
+  "input": "D:\\Wd\\PC\\Desktop\\sort_img\\ket_qua_phan_loai\\_unknown",
+  "threshold": 0.5,
+  "total_images": 5,
+  "embedded": 5,
+  "skipped": [],
+  "clusters": [
+    {
+      "name": "cluster_001",
+      "count": 1,
+      "sim_min": 1.0,
+      "sim_mean": 1.0,
+      "members": [
+        {
+          "file": "Screenshot 2026-10-11 123536.png",
+          "source": "D:\\Wd\\PC\\Desktop\\sort_img\\ket_qua_phan_loai\\_unknown\\Screenshot 2026-10-11 123536.png",
+          "dest": "cluster_001\\Screenshot 2026-10-11 123536.png",
+          "det_score": 0.9346,
+          "sim_to_centroid": 1.0,
+          "box": [
+            125.3,
+            57.6,
+            367.0,
+            294.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cluster_002",
+      "count": 1,
+      "sim_min": 1.0,
+      "sim_mean": 1.0,
+      "members": [
+        {
+          "file": "Screenshot 2026-11-14 112522.png",
+          "source": "D:\\Wd\\PC\\Desktop\\sort_img\\ket_qua_phan_loai\\_unknown\\Screenshot 2026-11-14 112522.png",
+          "dest": "cluster_002\\Screenshot 2026-11-14 112522.png",
+          "det_score": 0.9205,
+          "sim_to_centroid": 1.0,
+          "box": [
+            83.7,
+            186.4,
+            257.7,
+            398.8
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cluster_003",
+      "count": 1,
+      "sim_min": 1.0,
+      "sim_mean": 1.0,
+      "members": [
+        {
+          "file": "Screenshot 2026-10-10 233425.png",
+          "source": "D:\\Wd\\PC\\Desktop\\sort_img\\ket_qua_phan_loai\\_unknown\\Screenshot 2026-10-10 233425.png",
+          "dest": "cluster_003\\Screenshot 2026-10-10 233425.png",
+          "det_score": 0.8617,
+          "sim_to_centroid": 1.0,
+          "box": [
+            582.9,
+            132.1,
+            658.5,
+            221.9
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cluster_004",
+      "count": 1,
+      "sim_min": 1.0,
+      "sim_mean": 1.0,
+      "members": [
+        {
+          "file": "Screenshot 2026-09-27 175452.png",
+          "source": "D:\\Wd\\PC\\Desktop\\sort_img\\ket_qua_phan_loai\\_unknown\\Screenshot 2026-09-27 175452.png",
+          "dest": "cluster_004\\Screenshot 2026-09-27 175452.png",
+          "det_score": 0.9164,
+          "sim_to_centroid": 1.0,
+          "box": [
+            78.3,
+            34.8,
+            141.1,
+            128.9
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cluster_005",
+      "count": 1,
+      "sim_min": 1.0,
+      "sim_mean": 1.0,
+      "members": [
+        {
+          "file": "Screenshot 2026-11-09 193723.png",
+          "source": "D:\\Wd\\PC\\Desktop\\sort_img\\ket_qua_phan_loai\\_unknown\\Screenshot 2026-11-09 193723.png",
+          "dest": "cluster_005\\Screenshot 2026-11-09 193723.png",
+          "det_score": 0.9132,
+          "sim_to_centroid": 1.0,
+          "box": [
+            312.3,
+            53.6,
+            365.2,
+            121.2
+          ]
+        }
+      ]
+    }
+  ]
+}

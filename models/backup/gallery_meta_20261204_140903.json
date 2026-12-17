@@ -1,0 +1,78 @@
+{
+  "version": 2,
+  "created_at": "2026-12-04T14:05:38",
+  "detector": "yunet_test.onnx",
+  "recognizer": "sface.onnx",
+  "match_threshold": 0.52,
+  "review_threshold": 0.4,
+  "unknown_threshold": 0.4,
+  "margin_threshold": 0.05,
+  "counts": {
+    "Chu_3_Duy": 1,
+    "Nu_blonde_cardigan": 1,
+    "Nu_dark_hair_bangs_nose_piercing": 1,
+    "Nu_pink_hair": 1
+  },
+  "records": [
+    {
+      "name": "Chu_3_Duy",
+      "source": "people\\Chu_3_Duy\\Screenshot 2026-09-12 213630.png",
+      "score": 0.9180746078491211,
+      "box": [
+        773.4446411132812,
+        192.6866912841797,
+        1048.218505859375,
+        592.5506591796875
+      ],
+      "face_px": [
+        274.77386474609375,
+        399.86395263671875
+      ]
+    },
+    {
+      "name": "Nu_blonde_cardigan",
+      "source": "people\\Nu_blonde_cardigan\\Screenshot 2026-11-11 201542.png",
+      "score": 0.9096593260765076,
+      "box": [
+        173.26629638671875,
+        78.11102294921875,
+        354.2585754394531,
+        283.1311950683594
+      ],
+      "face_px": [
+        180.99227905273438,
+        205.02017211914062
+      ]
+    },
+    {
+      "name": "Nu_dark_hair_bangs_nose_piercing",
+      "source": "people\\Nu_dark_hair_bangs_nose_piercing\\Screenshot 2026-10-27 215819.png",
+      "score": 0.9283775687217712,
+      "box": [
+        231.23577880859375,
+        97.1134033203125,
+        549.7211303710938,
+        511.6658020019531
+      ],
+      "face_px": [
+        318.4853515625,
+        414.5523986816406
+      ]
+    },
+    {
+      "name": "Nu_pink_hair",
+      "source": "people\\Nu_pink_hair\\Screenshot 2026-10-05 132029.png",
+      "score": 0.8798965215682983,
+      "box": [
+        149.23085021972656,
+        167.62911987304688,
+        210.0700225830078,
+        257.9653625488281
+      ],
+      "face_px": [
+        60.83917236328125,
+        90.33624267578125
+      ]
+    }
+  ]
+}

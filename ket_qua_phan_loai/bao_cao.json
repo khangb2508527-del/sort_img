@@ -1,0 +1,575 @@
+{
+  "run_id": "20261204_141701",
+  "created_at": "2026-12-04T14:17:03",
+  "stats": {
+    "total": 15,
+    "processed": 15,
+    "duplicates": 0,
+    "match": 7,
+    "review": 2,
+    "unknown": 5,
+    "no_face": 1,
+    "multi": 0,
+    "errors": 0,
+    "copied": 0,
+    "moved": 0,
+    "hardlinked": 0,
+    "skipped": 15
+  },
+  "results": [
+    {
+      "file": "Helmeted Rider by the Parked Motorbike.png",
+      "sha256": "094721b8f1ac3657e69e0730b3a6c4ae5729ce79a0aeafbfef969d09eddb2120",
+      "width": 937,
+      "height": 1678,
+      "faces_count": 0,
+      "decision": "no_face",
+      "person": null,
+      "candidate": null,
+      "sim": -1.0,
+      "second": -1.0,
+      "action": "skipped",
+      "dest": "_no_face\\Helmeted Rider by the Parked Motorbike.png",
+      "faces": [],
+      "error": ""
+    },
+    {
+      "file": "Screenshot 2026-09-12 213630.png",
+      "sha256": "4a299946c0259cc857e34d8e6c7ccaf6977eea0ba9a7977550e19a3b31c23186",
+      "width": 1886,
+      "height": 952,
+      "faces_count": 1,
+      "decision": "match",
+      "person": "Chu_3_Duy",
+      "candidate": "Chu_3_Duy",
+      "sim": 1.0000000001965552,
+      "second": 0.03475593074273383,
+      "action": "skipped",
+      "dest": "Chu_3_Duy\\Screenshot 2026-09-12 213630.png",
+      "faces": [
+        {
+          "box": [
+            773.4446411132812,
+            192.6866912841797,
+            1048.218505859375,
+            592.5506591796875
+          ],
+          "score": 0.9180746078491211,
+          "status": "match",
+          "name": "Chu_3_Duy",
+          "candidate": "Chu_3_Duy",
+          "sim": 1.0000000001965552,
+          "second": 0.03475593074273383,
+          "per_name": {
+            "Chu_3_Duy": 1.0,
+            "Nu_blonde_cardigan": 0.0348,
+            "Nu_dark_hair_bangs_nose_piercing": 0.0154,
+            "Nu_pink_hair": 0.0134
+          }
+        }
+      ],
+      "error": ""
+    },
+    {
+      "file": "Screenshot 2026-09-27 175452.png",
+      "sha256": "433e0b6c4021aa94c1a2bd5a9d85fa1a172a7be57a7072e039d9d3d4033e84d7",
+      "width": 157,
+      "height": 277,
+      "faces_count": 1,
+      "decision": "unknown",
+      "person": null,
+      "candidate": null,
+      "sim": 0.32934810284421634,
+      "second": 0.2774781319141729,
+      "action": "skipped",
+      "dest": "_unknown\\Screenshot 2026-09-27 175452.png",
+      "faces": [
+        {
+          "box": [
+            78.28387451171875,
+            34.77177810668945,
+            141.13162231445312,
+            128.9469451904297
+          ],
+          "score": 0.9163942337036133,
+          "status": "unknown",
+          "name": null,
+          "candidate": null,
+          "sim": 0.32934810284421634,
+          "second": 0.2774781319141729,
+          "per_name": {
+            "Chu_3_Duy": -0.1221,
+            "Nu_blonde_cardigan": 0.3293,
+            "Nu_dark_hair_bangs_nose_piercing": 0.0784,
+            "Nu_pink_hair": 0.2775
+          }
+        }
+      ],
+      "error": ""
+    },
+    {
+      "file": "Screenshot 2026-10-01 223303.png",
+      "sha256": "ddb59ba1619d5d951714f3be6d83794530add240aebafd2e0ec8d241b98666f8",
+      "width": 457,
+      "height": 639,
+      "faces_count": 1,
+      "decision": "match",
+      "person": "Nu_blonde_cardigan",
+      "candidate": "Nu_blonde_cardigan",
+      "sim": 1.0000000063084857,
+      "second": 0.7147893164766855,
+      "action": "skipped",
+      "dest": "Nu_blonde_cardigan\\Screenshot 2026-10-01 223303.png",
+      "faces": [
+        {
+          "box": [
+            158.28262329101562,
+            88.28595733642578,
+            341.0006408691406,
+            317.79180908203125
+          ],
+          "score": 0.9234923124313354,
+          "status": "match",
+          "name": "Nu_blonde_cardigan",
+          "candidate": "Nu_blonde_cardigan",
+          "sim": 1.0000000063084857,
+          "second": 0.7147893164766855,
+          "per_name": {
+            "Chu_3_Duy": 0.0348,
+            "Nu_blonde_cardigan": 1.0,
+            "Nu_dark_hair_bangs_nose_piercing": 0.586,
+            "Nu_pink_hair": 0.7148
+          }
+        }
+      ],
+      "error": ""
+    },
+    {
+      "file": "Screenshot 2026-10-05 131945.png",
+      "sha256": "0fe680e261b1effc32da8cbee72cdec9f9366f2dd642e6165ed959fb340a3560",
+      "width": 457,
+      "height": 684,
+      "faces_count": 1,
+      "decision": "review",
+      "person": null,
+      "candidate": "Nu_dark_hair_bangs_nose_piercing",
+      "sim": 0.567696838197513,
+      "second": 0.501942522066317,
+      "action": "skipped",
+      "dest": "_review\\Nu_dark_hair_bangs_nose_piercing\\Screenshot 2026-10-05 131945.png",
+      "faces": [
+        {
+          "box": [
+            153.5317840576172,
+            162.78970336914062,
+            258.81341552734375,
+            295.6498718261719
+          ],
+          "score": 0.9252264499664307,
+          "status": "review",
+          "name": null,
+          "candidate": "Nu_dark_hair_bangs_nose_piercing",
+          "sim": 0.567696838197513,
+          "second": 0.501942522066317,
+          "per_name": {
+            "Chu_3_Duy": -0.0829,
+            "Nu_blonde_cardigan": 0.5019,
+            "Nu_dark_hair_bangs_nose_piercing": 0.5677,
+            "Nu_pink_hair": 0.4314
+          }
+        }
+      ],
+      "error": ""
+    },
+    {
+      "file": "Screenshot 2026-10-05 132029.png",
+      "sha256": "5339a6859c474ce0e5aadca65e677c05d21133f513c15d786504facf9f7ba8ba",
+      "width": 463,
+      "height": 577,
+      "faces_count": 1,
+      "decision": "match",
+      "person": "Nu_pink_hair",
+      "candidate": "Nu_pink_hair",
+      "sim": 1.0000000074418474,
+      "second": 0.33799807115381963,
+      "action": "skipped",
+      "dest": "Nu_pink_hair\\Screenshot 2026-10-05 132029.png",
+      "faces": [
+        {
+          "box": [
+            149.23085021972656,
+            167.62911987304688,
+            210.0700225830078,
+            257.9653625488281
+          ],
+          "score": 0.8798965215682983,
+          "status": "match",
+          "name": "Nu_pink_hair",
+          "candidate": "Nu_pink_hair",
+          "sim": 1.0000000074418474,
+          "second": 0.33799807115381963,
+          "per_name": {
+            "Chu_3_Duy": 0.0134,
+            "Nu_blonde_cardigan": 0.338,
+            "Nu_dark_hair_bangs_nose_piercing": 0.2334,
+            "Nu_pink_hair": 1.0
+          }
+        }
+      ],
+      "error": ""
+    },
+    {
+      "file": "Screenshot 2026-10-10 233425.png",
+      "sha256": "4b6ca5cd376a4d4ef1242a87dc49d9b2bdf8c37b97b67534db099f49bbd076af",
+      "width": 706,
+      "height": 477,
+      "faces_count": 1,
+      "decision": "unknown",
+      "person": null,
+      "candidate": null,
+      "sim": 0.3658377442479065,
+      "second": 0.2914672206193698,
+      "action": "skipped",
+      "dest": "_unknown\\Screenshot 2026-10-10 233425.png",
+      "faces": [
+        {
+          "box": [
+            582.909912109375,
+            132.13357543945312,
+            658.514892578125,
+            221.9320526123047
+          ],
+          "score": 0.8616685271263123,
+          "status": "unknown",
+          "name": null,
+          "candidate": null,
+          "sim": 0.3658377442479065,
+          "second": 0.2914672206193698,
+          "per_name": {
+            "Chu_3_Duy": 0.0369,
+            "Nu_blonde_cardigan": 0.2915,
+            "Nu_dark_hair_bangs_nose_piercing": 0.112,
+            "Nu_pink_hair": 0.3658
+          }
+        }
+      ],
+      "error": ""
+    },
+    {
+      "file": "Screenshot 2026-10-11 123536.png",
+      "sha256": "2844a9029f084fb7fca9e49a07bc4cfde42c723cf906ea8dbd8d73e0c6d33724",
+      "width": 501,
+      "height": 295,
+      "faces_count": 1,
+      "decision": "unknown",
+      "person": null,
+      "candidate": null,
+      "sim": 0.15868275129788917,
+      "second": 0.1331789817127363,
+      "action": "skipped",
+      "dest": "_unknown\\Screenshot 2026-10-11 123536.png",
+      "faces": [
+        {
+          "box": [
+            125.27610778808594,
+            57.62638473510742,
+            367.007080078125,
+            294.0
+          ],
+          "score": 0.9346132874488831,
+          "status": "unknown",
+          "name": null,
+          "candidate": null,
+          "sim": 0.15868275129788917,
+          "second": 0.1331789817127363,
+          "per_name": {
+            "Chu_3_Duy": 0.1332,
+            "Nu_blonde_cardigan": 0.1256,
+            "Nu_dark_hair_bangs_nose_piercing": 0.1587,
+            "Nu_pink_hair": 0.0059
+          }
+        }
+      ],
+      "error": ""
+    },
+    {
+      "file": "Screenshot 2026-10-27 215444.png",
+      "sha256": "28a5701b11f55b39d87f4748c988f08be846dafff0dab5f7d524f3f2a28da2a6",
+      "width": 394,
+      "height": 634,
+      "faces_count": 1,
+      "decision": "review",
+      "person": null,
+      "candidate": "Nu_dark_hair_bangs_nose_piercing",
+      "sim": 0.5645796667528448,
+      "second": 0.5103674600388473,
+      "action": "skipped",
+      "dest": "_review\\Nu_dark_hair_bangs_nose_piercing\\Screenshot 2026-10-27 215444.png",
+      "faces": [
+        {
+          "box": [
+            144.60438537597656,
+            111.23173522949219,
+            329.8526306152344,
+            304.9048767089844
+          ],
+          "score": 0.9107118844985962,
+          "status": "review",
+          "name": null,
+          "candidate": "Nu_dark_hair_bangs_nose_piercing",
+          "sim": 0.5645796667528448,
+          "second": 0.5103674600388473,
+          "per_name": {
+            "Chu_3_Duy": -0.1355,
+            "Nu_blonde_cardigan": 0.5104,
+            "Nu_dark_hair_bangs_nose_piercing": 0.5646,
+            "Nu_pink_hair": 0.4237
+          }
+        }
+      ],
+      "error": ""
+    },
+    {
+      "file": "Screenshot 2026-10-27 215640.png",
+      "sha256": "1cb16f7f4670985a968c14ae95111c046af8e2c74eaecf112977318e678dd5db",
+      "width": 403,
+      "height": 517,
+      "faces_count": 1,
+      "decision": "match",
+      "person": "Nu_pink_hair",
+      "candidate": "Nu_pink_hair",
+      "sim": 1.0000000024138944,
+      "second": 0.7147893221394951,
+      "action": "skipped",
+      "dest": "Nu_pink_hair\\Screenshot 2026-10-27 215640.png",
+      "faces": [
+        {
+          "box": [
+            174.05999755859375,
+            56.9299201965332,
+            322.7496337890625,
+            257.3835144042969
+          ],
+          "score": 0.9325416088104248,
+          "status": "match",
+          "name": "Nu_pink_hair",
+          "candidate": "Nu_pink_hair",
+          "sim": 1.0000000024138944,
+          "second": 0.7147893221394951,
+          "per_name": {
+            "Chu_3_Duy": 0.012,
+            "Nu_blonde_cardigan": 0.7148,
+            "Nu_dark_hair_bangs_nose_piercing": 0.6667,
+            "Nu_pink_hair": 1.0
+          }
+        }
+      ],
+      "error": ""
+    },
+    {
+      "file": "Screenshot 2026-10-27 215819.png",
+      "sha256": "eb5bb99ab53d25e30c7d9f9a5013f53028a1e491628b0ca0963ce263dc23aa0e",
+      "width": 627,
+      "height": 643,
+      "faces_count": 1,
+      "decision": "match",
+      "person": "Nu_dark_hair_bangs_nose_piercing",
+      "candidate": "Nu_dark_hair_bangs_nose_piercing",
+      "sim": 0.9999999925894059,
+      "second": 0.6082362223787123,
+      "action": "skipped",
+      "dest": "Nu_dark_hair_bangs_nose_piercing\\Screenshot 2026-10-27 215819.png",
+      "faces": [
+        {
+          "box": [
+            231.23577880859375,
+            97.1134033203125,
+            549.7211303710938,
+            511.6658020019531
+          ],
+          "score": 0.9283775687217712,
+          "status": "match",
+          "name": "Nu_dark_hair_bangs_nose_piercing",
+          "candidate": "Nu_dark_hair_bangs_nose_piercing",
+          "sim": 0.9999999925894059,
+          "second": 0.6082362223787123,
+          "per_name": {
+            "Chu_3_Duy": 0.0032,
+            "Nu_blonde_cardigan": 0.5461,
+            "Nu_dark_hair_bangs_nose_piercing": 1.0,
+            "Nu_pink_hair": 0.6082
+          }
+        }
+      ],
+      "error": ""
+    },
+    {
+      "file": "Screenshot 2026-10-27 215827.png",
+      "sha256": "67a2ba073504b74582278dd05cec24332c494c7172c5be1d80a55b1258c6c975",
+      "width": 756,
+      "height": 760,
+      "faces_count": 1,
+      "decision": "match",
+      "person": "Nu_dark_hair_bangs_nose_piercing",
+      "candidate": "Nu_dark_hair_bangs_nose_piercing",
+      "sim": 0.9999999973501364,
+      "second": 0.6666534754421602,
+      "action": "skipped",
+      "dest": "Nu_dark_hair_bangs_nose_piercing\\Screenshot 2026-10-27 215827.png",
+      "faces": [
+        {
+          "box": [
+            221.2894287109375,
+            71.76476287841797,
+            539.646484375,
+            518.45751953125
+          ],
+          "score": 0.9379070401191711,
+          "status": "match",
+          "name": "Nu_dark_hair_bangs_nose_piercing",
+          "candidate": "Nu_dark_hair_bangs_nose_piercing",
+          "sim": 0.9999999973501364,
+          "second": 0.6666534754421602,
+          "per_name": {
+            "Chu_3_Duy": 0.0154,
+            "Nu_blonde_cardigan": 0.586,
+            "Nu_dark_hair_bangs_nose_piercing": 1.0,
+            "Nu_pink_hair": 0.6667
+          }
+        }
+      ],
+      "error": ""
+    },
+    {
+      "file": "Screenshot 2026-11-09 193723.png",
+      "sha256": "a51f4b8ca560338a154d611afb151dfba20219cc12211aa897dfd2cdd86fc83e",
+      "width": 688,
+      "height": 393,
+      "faces_count": 1,
+      "decision": "unknown",
+      "person": null,
+      "candidate": null,
+      "sim": 0.203992038809625,
+      "second": 0.15568764361772436,
+      "action": "skipped",
+      "dest": "_unknown\\Screenshot 2026-11-09 193723.png",
+      "faces": [
+        {
+          "box": [
+            312.2955322265625,
+            53.61539077758789,
+            365.2095642089844,
+            121.21733856201172
+          ],
+          "score": 0.9131894111633301,
+          "status": "unknown",
+          "name": null,
+          "candidate": null,
+          "sim": 0.203992038809625,
+          "second": 0.15568764361772436,
+          "per_name": {
+            "Chu_3_Duy": -0.1825,
+            "Nu_blonde_cardigan": 0.204,
+            "Nu_dark_hair_bangs_nose_piercing": 0.0847,
+            "Nu_pink_hair": 0.1557
+          }
+        }
+      ],
+      "error": ""
+    },
+    {
+      "file": "Screenshot 2026-11-11 201542.png",
+      "sha256": "2dd36ad78c95606acd6b182340071c64a9ce3bad54c4e837e47ecd44b475f616",
+      "width": 415,
+      "height": 565,
+      "faces_count": 1,
+      "decision": "match",
+      "person": "Nu_blonde_cardigan",
+      "candidate": "Nu_blonde_cardigan",
+      "sim": 0.999999996861437,
+      "second": 0.4908795301953163,
+      "action": "skipped",
+      "dest": "Nu_blonde_cardigan\\Screenshot 2026-11-11 201542.png",
+      "faces": [
+        {
+          "box": [
+            173.26629638671875,
+            78.11102294921875,
+            354.2585754394531,
+            283.1311950683594
+          ],
+          "score": 0.9096593260765076,
+          "status": "match",
+          "name": "Nu_blonde_cardigan",
+          "candidate": "Nu_blonde_cardigan",
+          "sim": 0.999999996861437,
+          "second": 0.4908795301953163,
+          "per_name": {
+            "Chu_3_Duy": -0.1086,
+            "Nu_blonde_cardigan": 1.0,
+            "Nu_dark_hair_bangs_nose_piercing": 0.4909,
+            "Nu_pink_hair": 0.4751
+          }
+        }
+      ],
+      "error": ""
+    },
+    {
+      "file": "Screenshot 2026-11-14 112522.png",
+      "sha256": "424a52bab2d5cf6868d21d98006849776c727157e90b1b7745945c6aebeca4d0",
+      "width": 498,
+      "height": 765,
+      "faces_count": 2,
+      "decision": "unknown",
+      "person": null,
+      "candidate": null,
+      "sim": 0.2049495378568489,
+      "second": 0.152777428714587,
+      "action": "skipped",
+      "dest": "_unknown\\Screenshot 2026-11-14 112522.png",
+      "faces": [
+        {
+          "box": [
+            83.7183609008789,
+            186.42327880859375,
+            257.71820068359375,
+            398.7593688964844
+          ],
+          "score": 0.9205363988876343,
+          "status": "unknown",
+          "name": null,
+          "candidate": null,
+          "sim": 0.2049495378568489,
+          "second": 0.152777428714587,
+          "per_name": {
+            "Chu_3_Duy": 0.0856,
+            "Nu_blonde_cardigan": 0.1528,
+            "Nu_dark_hair_bangs_nose_piercing": 0.1365,
+            "Nu_pink_hair": 0.2049
+          }
+        },
+        {
+          "box": [
+            368.4915771484375,
+            98.9765625,
+            477.6288146972656,
+            322.9919128417969
+          ],
+          "score": 0.6481804847717285,
+          "status": "unknown",
+          "name": null,
+          "candidate": null,
+          "sim": 0.3136950572593013,
+          "second": 0.211593530722574,
+          "per_name": {
+            "Chu_3_Duy": 0.0003,
+            "Nu_blonde_cardigan": 0.2116,
+            "Nu_dark_hair_bangs_nose_piercing": 0.1031,
+            "Nu_pink_hair": 0.3137
+          }
+        }
+      ],
+      "error": ""
+    }
+  ]
+}
