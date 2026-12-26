@@ -24,6 +24,8 @@ import json
 import os
 import shutil
 import sys
+import tempfile
+from urllib.parse import quote
 from pathlib import Path
 
 import numpy as np
@@ -32,24 +34,55 @@ BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
 
 import face_system as fs  # noqa: E402
+import phan_loai as pl  # reuse safe file operations
 
 DEFAULT_INPUT = BASE / "ket_qua_phan_loai" / "_unknown"
 DEFAULT_OUTPUT = BASE / "cum_nguoi"
 
 
 def copy_unique(src, dest_dir):
+    src, dest_dir = Path(src), Path(dest_dir)
+    if src.is_symlink():
+        raise ValueError(f"Không copy liên kết: {src}")
     dest_dir.mkdir(parents=True, exist_ok=True)
-    target = dest_dir / src.name
-    if not target.exists():
-        shutil.copy2(src, target)
-        return target, False
-    stem, suffix = os.path.splitext(src.name)
-    for i in range(2, 1000):
-        target = dest_dir / f"{stem}_{i}{suffix}"
-        if not target.exists():
-            shutil.copy2(src, target)
-            return target, False
-    raise RuntimeError(f"quá nhiều file trùng tên trong {dest_dir}")
+    sha = pl.sha256_file(src)
+    target, same = pl.unique_dest(dest_dir, src.name, sha, "copy")
+    if not same:
+        pl.copy_verified(src, target, sha)
+    return target, same
+
+
+def publish_clusters(stage_dir, out_dir):
+    """Replace cluster outputs only after successful generation, with rollback."""
+    stage_dir, out_dir = Path(stage_dir), Path(out_dir)
+    out_dir.mkdir(exist_ok=True)
+    def generated(path):
+        return (path.name in {"cum.json", "cum.csv", "contact_sheet.html"}
+                or (path.name.startswith("cluster_") and path.name[8:].isdigit()))
+    old_paths = [p for p in out_dir.iterdir() if generated(p)]
+    for p in old_paths:
+        pl.ensure_within(p, out_dir)
+    backup = Path(tempfile.mkdtemp(prefix=".cluster-backup-", dir=out_dir.parent))
+    removed, installed = [], []
+    try:
+        for old in old_paths:
+            os.replace(old, backup / old.name)
+            removed.append(old.name)
+        for item in stage_dir.iterdir():
+            os.replace(item, out_dir / item.name)
+            installed.append(item.name)
+    except BaseException:
+        try:
+            for name in reversed(installed):
+                os.replace(out_dir / name, stage_dir / name)
+            for name in reversed(removed):
+                os.replace(backup / name, out_dir / name)
+        except BaseException as rollback_error:
+            # Never delete the last recoverable old copy if rollback itself fails.
+            raise RuntimeError(f"Khôi phục chưa hoàn chỉnh; giữ backup tại {backup}") from rollback_error
+        shutil.rmtree(backup)
+        raise
+    shutil.rmtree(backup)
 
 
 def build_records(det, rec, files, min_face_px):
@@ -108,7 +141,7 @@ def contact_sheet(output_dir, clusters):
         cards = []
         for r, s in c["members"]:
             rel = r.get("_dest_rel") or os.path.relpath(r["path"], output_dir)
-            rel = rel.replace("\\", "/")
+            rel = quote(rel.replace("\\", "/"), safe="/")
             cards.append(
                 f'<figure><img src="{html.escape(rel)}" loading="lazy">'
                 f'<figcaption>{html.escape(r["path"].name)}<br>'
@@ -139,30 +172,21 @@ figcaption{{font-size:11px;padding:6px;color:#bbb;word-break:break-all}}
 
 
 def cmd_cluster(args):
-    in_dir = Path(args.input)
-    out_dir = Path(args.output)
+    in_dir = Path(args.input).resolve()
+    out_dir = Path(args.output).resolve()
+    if not pl.disjoint_dirs(in_dir, out_dir):
+        print("[!] Thư mục nguồn và kết quả không được trùng hoặc chứa nhau")
+        return 1
     if not in_dir.is_dir():
         print(f"[!] Không tìm thấy thư mục đầu vào: {in_dir}")
         return 1
-
     files = [Path(p) for p in fs.list_images(str(in_dir))]
     if not files:
         print(f"[!] Không có ảnh nào trong {in_dir}")
         return 1
-
-    if out_dir.exists() and any(out_dir.iterdir()):
-        if not args.overwrite:
-            print(f"[!] Thư mục kết quả đã tồn tại: {out_dir}")
-            print("    Dùng --overwrite để ghi đè các cụm cũ, hoặc chọn -o khác.")
-            return 1
-        for p in out_dir.iterdir():
-            if p.is_dir() and p.name.startswith("cluster_"):
-                shutil.rmtree(p)
-        for name in ("cum.json", "cum.csv", "contact_sheet.html"):
-            f = out_dir / name
-            if f.exists():
-                f.unlink()
-    out_dir.mkdir(parents=True, exist_ok=True)
+    if out_dir.exists() and any(out_dir.iterdir()) and not args.overwrite:
+        print(f"[!] Thư mục kết quả đã tồn tại: {out_dir}; dùng --overwrite")
+        return 1
 
     det = fs.YuNet()
     rec = fs.SFace()
@@ -175,49 +199,58 @@ def cmd_cluster(args):
     clusters = cluster_records(records, args.thr)
     print(f"[info] {len(records)} mặt -> {len(clusters)} cụm (thr={args.thr:.2f})")
 
-    report = {
-        "created_at": dt.datetime.now().isoformat(timespec="seconds"),
-        "input": str(in_dir),
-        "threshold": args.thr,
-        "total_images": len(files),
-        "embedded": len(records),
-        "skipped": skipped,
-        "clusters": [],
-    }
-    for ci, c in enumerate(clusters, 1):
-        cname = f"cluster_{ci:03d}"
-        cdir = out_dir / cname
-        members = []
-        sims = [s for _, s in c["members"]]
-        for r, s in sorted(c["members"], key=lambda x: x[0]["path"].name):
-            dest, _ = copy_unique(r["path"], cdir)
-            r["_dest_rel"] = os.path.relpath(dest, out_dir)
-            members.append({
-                "file": r["path"].name,
-                "source": str(r["path"]),
-                "dest": os.path.relpath(dest, out_dir),
-                "det_score": round(r["det_score"], 4),
-                "sim_to_centroid": round(float(s), 4),
-                "box": [round(v, 1) for v in r["box"]],
+    out_dir.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".cluster-stage-", dir=out_dir.parent) as stage:
+        stage_dir = Path(stage)
+        report = {
+            "created_at": dt.datetime.now().isoformat(timespec="seconds"),
+            "input": str(in_dir),
+            "threshold": args.thr,
+            "total_images": len(files),
+            "embedded": len(records),
+            "skipped": skipped,
+            "clusters": [],
+        }
+        for ci, c in enumerate(clusters, 1):
+            cname = f"cluster_{ci:03d}"
+            cdir = stage_dir / cname
+            members = []
+            sims = [s for _, s in c["members"]]
+            for r, s in sorted(c["members"], key=lambda x: x[0]["path"].name):
+                dest, _ = copy_unique(r["path"], cdir)
+                r["_dest_rel"] = os.path.relpath(dest, stage_dir)
+                members.append({
+                    "file": r["path"].name,
+                    "source": str(r["path"]),
+                    "dest": os.path.relpath(dest, stage_dir),
+                    "det_score": round(r["det_score"], 4),
+                    "sim_to_centroid": round(float(s), 4),
+                    "box": [round(v, 1) for v in r["box"]],
+                })
+            report["clusters"].append({
+                "name": cname,
+                "count": c["n"],
+                "sim_min": round(float(min(sims)), 4),
+                "sim_mean": round(float(np.mean(sims)), 4),
+                "members": members,
             })
-        report["clusters"].append({
-            "name": cname,
-            "count": c["n"],
-            "sim_min": round(float(min(sims)), 4),
-            "sim_mean": round(float(np.mean(sims)), 4),
-            "members": members,
-        })
 
-    with open(out_dir / "cum.json", "w", encoding="utf-8") as f:
-        json.dump(report, f, ensure_ascii=False, indent=2)
-    with open(out_dir / "cum.csv", "w", encoding="utf-8", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["cluster", "file", "det_score", "sim_to_centroid", "source"])
-        for c in report["clusters"]:
-            for m in c["members"]:
-                w.writerow([c["name"], m["file"], f"{m['det_score']:.4f}",
-                            f"{m['sim_to_centroid']:.4f}", m["source"]])
-    sheet = contact_sheet(out_dir, clusters)
+        with open(stage_dir / "cum.json", "w", encoding="utf-8") as f:
+            json.dump(report, f, ensure_ascii=False, indent=2)
+        with open(stage_dir / "cum.csv", "w", encoding="utf-8", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["cluster", "file", "det_score", "sim_to_centroid", "source"])
+            for c in report["clusters"]:
+                for m in c["members"]:
+                    w.writerow([c["name"], m["file"], f"{m['det_score']:.4f}",
+                                f"{m['sim_to_centroid']:.4f}", m["source"]])
+        sheet = contact_sheet(stage_dir, clusters)
+
+        with pl.exclusive_output(out_dir):
+            if not args.overwrite and any(p.name != ".sort.lock" for p in out_dir.iterdir()):
+                raise RuntimeError("Thư mục kết quả đã thay đổi trong lúc gom cụm")
+            publish_clusters(stage_dir, out_dir)
+    sheet = out_dir / "contact_sheet.html"
 
     print("\n=== CỤM ===")
     for c in report["clusters"]:
@@ -234,17 +267,19 @@ def cmd_cluster(args):
 
 
 def cmd_promote(args):
-    src = Path(args.cluster)
+    src = Path(args.cluster).resolve()
     if not src.is_dir():
         print(f"[!] Không tìm thấy cụm: {src}")
         return 1
     name = fs.safe_name(args.name)
-    if not name or name == "unknown":
+    if not str(args.name).strip() or not name or name == "unknown":
         print("[!] Tên người không hợp lệ")
         return 1
-    people = Path(args.people)
-    dest_dir = people / name
-    dest_dir.mkdir(parents=True, exist_ok=True)
+    people = Path(args.people).resolve()
+    dest_dir = pl.ensure_within(people / name, people)
+    if not pl.disjoint_dirs(src, dest_dir):
+        print("[!] Thư mục cụm và thư mục người không được trùng hoặc chứa nhau")
+        return 1
 
     images = [Path(p) for p in fs.list_images(str(src))]
     if not images:
@@ -252,8 +287,8 @@ def cmd_promote(args):
         return 1
     copied = 0
     for p in images:
-        _dest, _ = copy_unique(p, dest_dir)
-        copied += 1
+        _dest, same = copy_unique(p, dest_dir)
+        copied += int(not same)
     print(f"[ok] Đã thêm {copied} ảnh vào {dest_dir}")
     print("[next] Cập nhật gallery:")
     print(f"  python face_system.py enroll \"{people}\" --append")
@@ -287,6 +322,9 @@ def parse_args(argv=None):
     args = ap.parse_args(argv)
     if not getattr(args, "func", None):
         args = ap.parse_args(["cluster"] + (argv or []))
+    if args.cmd == "cluster" and not (-1 <= args.thr <= 1
+            and np.isfinite(args.min_face_px) and args.min_face_px > 0):
+        ap.error("Ngưỡng cosine phải trong [-1,1], min-face-px phải > 0")
     return args
 
 

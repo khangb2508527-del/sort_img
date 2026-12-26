@@ -42,11 +42,15 @@ def evaluate(pairs_dir, labels):
     for f in sorted(os.listdir(pairs_dir)):
         if not f.lower().endswith(fs.EXTS):
             continue
-        img = fs.load_image(os.path.join(pairs_dir, f))
-        mid = img.shape[1] // 2
-        left = best_embedding(det, rec, img[:, :mid])
-        right = best_embedding(det, rec, img[:, mid:])
         label = labels.get(f)
+        try:
+            img = fs.load_image(os.path.join(pairs_dir, f))
+            mid = img.shape[1] // 2
+            left = best_embedding(det, rec, img[:, :mid])
+            right = best_embedding(det, rec, img[:, mid:])
+        except Exception as exc:
+            rows.append({"file": f, "label": label, "sim": None, "error": str(exc)})
+            continue
         if left is None or right is None:
             rows.append({"file": f, "label": label, "sim": None, "error": "no_face"})
             continue
@@ -62,7 +66,7 @@ def best_threshold(rows):
     if not pos or not neg:
         return None
     sims = sorted({r["sim"] for r in valid})
-    candidates = [0.0] + [(a + b) / 2 for a, b in zip(sims, sims[1:])] + [1.0]
+    candidates = [-1.0] + [(a + b) / 2 for a, b in zip(sims, sims[1:])] + [1.0]
     best = None
     for thr in candidates:
         tpr = np.mean([r["sim"] >= thr for r in pos])
@@ -96,7 +100,7 @@ def main(argv=None):
     print(f"{'file':10s} {'nhãn':10s} {'cosine':>8s}  {'dự đoán @match':>14s}")
     for r in rows:
         if r["sim"] is None:
-            print(f"{r['file']:10s} {str(r['label']):10s} {'NO_FACE':>8s}")
+            print(f"{r['file']:10s} {str(r['label']):10s} {r.get('error', 'no_face')}")
             continue
         pred = "same" if r["sim"] >= fs.PAIR_MATCH_THR else "different"
         ok = "" if r["label"] not in ("same", "different") else (

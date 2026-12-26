@@ -19,8 +19,11 @@ import datetime as _dt
 import hashlib
 import json
 import os
+from pathlib import Path
 import shutil
 import sys
+import tempfile
+import uuid
 import urllib.request
 
 import numpy as np
@@ -46,8 +49,7 @@ _enable_utf8_console()
 
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-MODEL_DIR = os.path.join(BASE, "models")
-os.makedirs(MODEL_DIR, exist_ok=True)
+MODEL_DIR = os.path.abspath(os.path.expanduser(os.environ.get("SORT_IMG_MODEL_DIR", os.path.join(BASE, "models"))))
 
 GALLERY_PATH = os.path.join(MODEL_DIR, "gallery.npz")
 GALLERY_META = os.path.join(MODEL_DIR, "gallery_meta.json")
@@ -69,6 +71,8 @@ REC_URLS = (
 DET_MIN_SIZE = 150_000
 REC_MIN_SIZE = 20_000_000
 DET_EXPECTED_SHA256 = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+REC_EXPECTED_SHA256 = "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79"
+DET_LEGACY_SHA256 = "81dbde155e982455488235acb8ec2dec5d647edf7cf7080d33e4abb69b93a0d2"
 
 REC_SIZE = (112, 112)       # w, h của SFace
 SCORE_TH = 0.60             # ngưỡng score = sqrt(cls * obj)
@@ -122,14 +126,19 @@ def _sha256_file(path):
     return h.hexdigest()
 
 
-def _valid_model(path, min_size):
-    return os.path.isfile(path) and os.path.getsize(path) >= min_size
+def _valid_model(path, min_size, expected_sha256=None):
+    try:
+        return (os.path.isfile(path) and os.path.getsize(path) >= min_size
+                and (expected_sha256 is None or _sha256_file(path) == expected_sha256))
+    except OSError:
+        return False
 
 
 def find_det_path():
     for name in DET_CANDIDATES:
         p = os.path.join(MODEL_DIR, name)
-        if _valid_model(p, DET_MIN_SIZE):
+        expected = DET_LEGACY_SHA256 if name == "yunet_n_320_320.onnx" else DET_EXPECTED_SHA256
+        if _valid_model(p, DET_MIN_SIZE, expected):
             return p
     return os.path.join(MODEL_DIR, DET_CANDIDATES[0])
 
@@ -137,62 +146,55 @@ def find_det_path():
 def find_rec_path():
     for name in REC_CANDIDATES:
         p = os.path.join(MODEL_DIR, name)
-        if _valid_model(p, REC_MIN_SIZE):
+        if _valid_model(p, REC_MIN_SIZE, REC_EXPECTED_SHA256):
             return p
     return os.path.join(MODEL_DIR, REC_CANDIDATES[0])
 
 
-def _download(url, dst, min_size):
-    tmp = dst + ".part"
-    req = urllib.request.Request(url, headers={"User-Agent": "sort_img/2.0"})
-    with urllib.request.urlopen(req, timeout=180) as r, open(tmp, "wb") as f:
-        shutil.copyfileobj(r, f, length=1 << 16)
-    size = os.path.getsize(tmp)
-    if size < min_size:
-        os.remove(tmp)
-        raise RuntimeError(f"file tải về quá nhỏ ({size} byte), có thể là LFS pointer/HTML")
-    shutil.move(tmp, dst)
+def _download(url, dst, min_size, expected_sha256):
+    fd, tmp = tempfile.mkstemp(prefix=".model-", suffix=".part", dir=os.path.dirname(dst))
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "sort_img/2.0"})
+        with os.fdopen(fd, "wb") as f, urllib.request.urlopen(req, timeout=180) as r:
+            shutil.copyfileobj(r, f, length=1 << 16)
+            f.flush()
+            os.fsync(f.fileno())
+        if not _valid_model(tmp, min_size, expected_sha256):
+            raise RuntimeError("Model tải về không đúng kích thước/SHA256")
+        os.replace(tmp, dst)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 def ensure_models():
+    os.makedirs(MODEL_DIR, exist_ok=True)
     det = find_det_path()
-    if not _valid_model(det, DET_MIN_SIZE):
-        print(f"[down] YuNet -> {det}")
-        last = None
-        for url in DET_URLS:
-            try:
-                _download(url, det, DET_MIN_SIZE)
-                break
-            except Exception as e:
-                last = e
-                print(f"[warn] {url}: {e}")
-        else:
-            raise RuntimeError(f"Không tải được YuNet: {last}")
-        got = _sha256_file(det)
-        if got != DET_EXPECTED_SHA256:
-            print(f"[warn] SHA256 YuNet không khớp official: {got}")
-        else:
-            print("[ok] YuNet official (SHA256 khớp)")
-    else:
-        print(f"[skip] YuNet: {os.path.basename(det)}")
-
     rec = find_rec_path()
-    if not _valid_model(rec, REC_MIN_SIZE):
-        print(f"[down] SFace -> {rec}")
+    det_expected = DET_LEGACY_SHA256 if os.path.basename(det) == "yunet_n_320_320.onnx" else DET_EXPECTED_SHA256
+    for name, dst, minimum, expected, urls in (
+        ("YuNet", det, DET_MIN_SIZE, det_expected, DET_URLS),
+        ("SFace", rec, REC_MIN_SIZE, REC_EXPECTED_SHA256, REC_URLS),
+    ):
+        if _valid_model(dst, minimum, expected):
+            print(f"[ok] {name}: {os.path.basename(dst)} (SHA256 khớp)")
+            continue
         last = None
-        for url in REC_URLS:
+        for url in urls:
             try:
-                _download(url, rec, REC_MIN_SIZE)
+                _download(url, dst, minimum, expected)
                 break
-            except Exception as e:
-                last = e
-                print(f"[warn] {url}: {e}")
+            except Exception as exc:
+                last = exc
+                print(f"[warn] {name}: {exc}")
         else:
-            raise RuntimeError(f"Không tải được SFace: {last}")
-    else:
-        print(f"[skip] SFace: {os.path.basename(rec)}")
-
+            raise RuntimeError(f"Không tải được {name}: {last}")
     return det, rec
+
+
+def validate_thresholds(match_thr, review_thr, margin=0):
+    if not (-1 <= review_thr <= match_thr <= 1 and 0 <= margin <= 2):
+        raise ValueError("Cần -1 <= review <= match <= 1 và 0 <= margin <= 2")
 
 
 def load_image(path):
@@ -245,16 +247,18 @@ def nms(boxes, scores, thresh):
 
 def list_images(folder):
     files = []
-    for root, _, fs in os.walk(folder):
-        for f in fs:
-            if f.lower().endswith(EXTS):
-                files.append(os.path.join(root, f))
+    for root, dirs, names in os.walk(folder):
+        dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(root, d))]
+        for name in names:
+            path = os.path.join(root, name)
+            if name.lower().endswith(EXTS) and not os.path.islink(path) and os.path.isfile(path):
+                files.append(path)
     return sorted(files)
 
 
 def label_of(path, root):
     rel = os.path.relpath(path, root)
-    parts = rel.replace("\\", "/").split("/")
+    parts = Path(rel).parts
     if len(parts) > 1:
         return parts[0]          # thư mục con = tên người
     return os.path.splitext(parts[0])[0]
@@ -264,8 +268,16 @@ def safe_name(name):
     name = str(name).strip() or "unknown"
     for ch in '<>:"/\\|?*':
         name = name.replace(ch, "_")
-    name = name.strip(". ")
-    return name[:80] or "unknown"
+    name = "".join("_" if ord(ch) < 32 else ch for ch in name)
+    name = name.strip(". ")[:80].rstrip(". ") or "unknown"
+    reserved = {"con", "prn", "aux", "nul", "conin$", "conout$"}
+    reserved.update(f"{prefix}{i}" for prefix in ("com", "lpt") for i in range(1, 10))
+    if name.split(".")[0].casefold() in reserved or name.casefold() in {
+        "_unknown", "_review", "_no_face", "_multi", "_errors", "_crops",
+        "bao_cao.json", "bao_cao.csv", "manifest.jsonl",
+    }:
+        name = "person_" + name
+    return name[:80].rstrip(". ")
 
 
 # ---------------------------------------------------------------------------
@@ -287,6 +299,8 @@ _DST_5 = np.array(
 def _umeyama(src):
     """Similarity transform src(5x2) -> canonical 112x112, giống OpenCV."""
     src = np.asarray(src, dtype=np.float64)
+    if src.shape != (5, 2) or not np.isfinite(src).all():
+        raise ValueError("landmark phải là 5 điểm hữu hạn")
     dst = _DST_5
     sm, dm = src.mean(0), dst.mean(0)
     sd, dd = src - sm, dst - dm
@@ -344,9 +358,10 @@ def crop_face(img, box, pad=0.25):
 class YuNet:
     def __init__(self, path=None):
         self.path = path or find_det_path()
-        if not os.path.isfile(self.path):
+        expected = DET_LEGACY_SHA256 if os.path.basename(self.path) == "yunet_n_320_320.onnx" else DET_EXPECTED_SHA256
+        if path is None and not _valid_model(self.path, DET_MIN_SIZE, expected):
             raise RuntimeError(
-                f"Không thấy model YuNet: {self.path}\n"
+                f"Model YuNet thiếu hoặc sai SHA256: {self.path}\n"
                 f"Chạy: python face_system.py download"
             )
         try:
@@ -409,7 +424,7 @@ class YuNet:
             for i in np.where(score >= score_th)[0]:
                 i = int(i)
                 r, c = divmod(i, cols)
-                if r >= rows:
+                if r >= rows or not np.isfinite(bbox[i]).all() or not np.isfinite(kps[i]).all():
                     continue
                 # Decode đúng theo OpenCV:
                 # cx=(col+dx)*stride, cy=(row+dy)*stride
@@ -468,9 +483,9 @@ class YuNet:
 class SFace:
     def __init__(self, path=None):
         self.path = path or find_rec_path()
-        if not os.path.isfile(self.path):
+        if path is None and not _valid_model(self.path, REC_MIN_SIZE, REC_EXPECTED_SHA256):
             raise RuntimeError(
-                f"Không thấy model SFace: {self.path}\n"
+                f"Model SFace thiếu hoặc sai SHA256: {self.path}\n"
                 f"Chạy: python face_system.py download"
             )
         try:
@@ -500,8 +515,8 @@ class SFace:
             raise RuntimeError(f"Lỗi inference SFace: {e}") from e
         vec = np.asarray(raw, dtype=np.float64).reshape(-1)
         n = float(np.linalg.norm(vec))
-        if n <= 1e-12:
-            raise RuntimeError("SFace trả vector 0")
+        if not np.isfinite(vec).all() or not np.isfinite(n) or n <= 1e-12:
+            raise RuntimeError("SFace trả vector không hợp lệ")
         return vec / n
 
 
@@ -513,7 +528,7 @@ def backup_gallery():
     if not (os.path.exists(GALLERY_PATH) or os.path.exists(GALLERY_META)):
         return
     os.makedirs(BACKUP_DIR, exist_ok=True)
-    ts = _dt.datetime.now().strftime("%Y%m%d_%H%M%S")
+    ts = _dt.datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + uuid.uuid4().hex[:8]
     if os.path.exists(GALLERY_PATH):
         shutil.copy2(GALLERY_PATH, os.path.join(BACKUP_DIR, f"gallery_{ts}.npz"))
     if os.path.exists(GALLERY_META):
@@ -521,27 +536,59 @@ def backup_gallery():
 
 
 def load_gallery():
-    if not os.path.exists(GALLERY_PATH):
-        raise RuntimeError(
-            f"Chưa có thư viện khuôn mặt: {GALLERY_PATH}\n"
-            f"Chạy: python face_system.py enroll <thu_muc_nguoi>"
-        )
-    data = np.load(GALLERY_PATH, allow_pickle=False)
-    embs = np.asarray(data["embeddings"], dtype=np.float64)
-    names = [str(n) for n in data["names"]]
-    sources = [str(s) for s in data["sources"]] if "sources" in data else [""] * len(names)
-    scores = [float(s) for s in data["scores"]] if "scores" in data else [0.0] * len(names)
-    boxes = np.asarray(data["boxes"], dtype=np.float32) if "boxes" in data else np.zeros((len(names), 4), np.float32)
-    meta = {}
-    if os.path.exists(GALLERY_META):
-        try:
+    if not os.path.isfile(GALLERY_PATH):
+        raise RuntimeError(f"Chưa có gallery: {GALLERY_PATH}; chạy enroll trước")
+    with np.load(GALLERY_PATH, allow_pickle=False) as data:
+        embs = np.asarray(data["embeddings"], dtype=np.float64)
+        names = [str(n) for n in data["names"]]
+        sources = [str(v).replace("\\", "/") for v in data["sources"]] if "sources" in data else [""] * len(names)
+        scores = [float(v) for v in data["scores"]] if "scores" in data else [0.0] * len(names)
+        boxes = np.asarray(data["boxes"], dtype=np.float32) if "boxes" in data else np.zeros((len(names), 4), np.float32)
+        meta = json.loads(str(data["metadata"].item())) if "metadata" in data else None
+    if meta is None:
+        # Legacy v2 files had their metadata in a separate JSON file.
+        meta = {}
+        if os.path.isfile(GALLERY_META):
             with open(GALLERY_META, encoding="utf-8") as f:
                 meta = json.load(f)
-        except Exception:
-            meta = {}
-    if embs.ndim != 2 or len(embs) == 0:
-        raise RuntimeError("Gallery rỗng hoặc hỏng")
+    if (embs.ndim != 2 or not len(embs) or embs.shape[0] != len(names)
+            or embs.shape[1] != 128 or len(sources) != len(names)
+            or len(scores) != len(names) or boxes.shape != (len(names), 4)
+            or not all(n.strip() for n in names) or not np.isfinite(embs).all()
+            or not np.isfinite(scores).all() or not np.isfinite(boxes).all()
+            or not np.allclose(np.linalg.norm(embs, axis=1), 1.0, atol=1e-4)
+            or not isinstance(meta, dict)):
+        raise RuntimeError("Gallery hỏng: dữ liệu, kích thước hoặc embedding không hợp lệ")
+    model_hash = meta.get("recognizer_sha256")
+    if model_hash and model_hash != _sha256_file(find_rec_path()):
+        raise RuntimeError("Model SFace đã thay đổi; cần enroll lại gallery")
     return embs, names, sources, scores, boxes, meta
+
+
+def save_gallery(embs, names, sources, scores, boxes, meta):
+    """NPZ contains authoritative metadata so partial sidecar writes cannot mislabel it."""
+    os.makedirs(MODEL_DIR, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".gallery-", suffix=".npz", dir=MODEL_DIR)
+    tmp_meta = None
+    try:
+        with os.fdopen(fd, "wb") as f:
+            np.savez_compressed(f, embeddings=embs, names=np.asarray(names), sources=np.asarray(sources),
+                                scores=np.asarray(scores, dtype=np.float32), boxes=boxes,
+                                metadata=np.array(json.dumps(meta, ensure_ascii=False)))
+            f.flush()
+            os.fsync(f.fileno())
+        fd_meta, tmp_meta = tempfile.mkstemp(prefix=".gallery-", suffix=".json", dir=MODEL_DIR)
+        with os.fdopen(fd_meta, "w", encoding="utf-8") as f:
+            json.dump(meta, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        backup_gallery()
+        os.replace(tmp, GALLERY_PATH)
+        os.replace(tmp_meta, GALLERY_META)
+    finally:
+        for path in (tmp, tmp_meta):
+            if path is not None and os.path.exists(path):
+                os.remove(path)
 
 
 def match_embedding(
@@ -553,7 +600,14 @@ def match_embedding(
     margin=MARGIN_THR,
 ):
     """Trả về dict status/name/candidate/sim/second/per_name."""
-    sims = np.asarray(embeddings, dtype=np.float64) @ np.asarray(emb, dtype=np.float64)
+    validate_thresholds(match_thr, review_thr, margin)
+    matrix = np.asarray(embeddings, dtype=np.float64)
+    vector = np.asarray(emb, dtype=np.float64)
+    if (matrix.ndim != 2 or vector.ndim != 1 or matrix.shape != (len(names), len(vector))
+            or not np.isfinite(matrix).all() or not np.isfinite(vector).all()
+            or not np.isclose(np.linalg.norm(vector), 1, atol=1e-4)):
+        raise ValueError("Embedding/nhãn không hợp lệ")
+    sims = np.clip(matrix @ vector, -1.0, 1.0)
     per_name = {}
     for n, s in zip(names, sims):
         if n not in per_name or float(s) > per_name[n]:
@@ -654,7 +708,11 @@ def cmd_enroll(args):
             except Exception as e:
                 print(f"[skip] {os.path.basename(path)}: lỗi embedding ({e})")
                 continue
-            src = os.path.relpath(path, BASE)
+            try:
+                src = Path(os.path.relpath(path, BASE)).as_posix()
+            except ValueError:
+                # Windows supports enrollment on another drive.
+                src = Path(path).resolve().as_posix()
             records.append(
                 {
                     "name": name,
@@ -677,7 +735,7 @@ def cmd_enroll(args):
         print("[!] Không có embedding nào để lưu")
         return 1
 
-    # Append nếu được yêu cầu và gallery cũ đúng version 2.
+    # Append only when an old gallery is readable and compatible.
     if args.append and os.path.exists(GALLERY_PATH):
         try:
             old_embs, old_names, old_sources, old_scores, old_boxes, old_meta = load_gallery()
@@ -697,7 +755,7 @@ def cmd_enroll(args):
                 old_records = old_meta.get("records", [])
                 records = [
                     r for r in old_records
-                    if (r.get("name"), r.get("source")) not in new_keys
+                    if (r.get("name"), str(r.get("source", "")).replace("\\", "/")) not in new_keys
                 ] + records
                 embs = list(all_embs)
                 names = all_names
@@ -705,17 +763,10 @@ def cmd_enroll(args):
                 scores = all_scores
                 boxes = all_boxes
             else:
-                print("[warn] gallery cũ không phải version 2, bỏ qua append và tạo lại")
-                names = [r["name"] for r in records]
-                sources = [r["source"] for r in records]
-                scores = [r["score"] for r in records]
-                boxes = np.array([r["box"] for r in records], np.float32)
+                raise RuntimeError("gallery cũ không phải version 2")
         except Exception as e:
-            print(f"[warn] không append được gallery cũ ({e}), tạo mới")
-            names = [r["name"] for r in records]
-            sources = [r["source"] for r in records]
-            scores = [r["score"] for r in records]
-            boxes = np.array([r["box"] for r in records], np.float32)
+            print(f"[!] Không append được gallery cũ ({e}); giữ nguyên gallery")
+            return 1
     else:
         names = [r["name"] for r in records]
         sources = [r["source"] for r in records]
@@ -728,15 +779,6 @@ def cmd_enroll(args):
     scores = [float(s) for s in scores]
     boxes = np.asarray(boxes, dtype=np.float32)
 
-    backup_gallery()
-    np.savez(
-        GALLERY_PATH,
-        embeddings=embs_arr,
-        names=np.array(names),
-        sources=np.array(sources),
-        scores=np.array(scores, dtype=np.float32),
-        boxes=boxes,
-    )
     counts = {}
     for n in names:
         counts[n] = counts.get(n, 0) + 1
@@ -745,6 +787,8 @@ def cmd_enroll(args):
         "created_at": _dt.datetime.now().isoformat(timespec="seconds"),
         "detector": os.path.basename(find_det_path()),
         "recognizer": os.path.basename(find_rec_path()),
+        "recognizer_sha256": _sha256_file(find_rec_path()),
+        "detector_sha256": _sha256_file(find_det_path()),
         "match_threshold": MATCH_THR,
         "review_threshold": REVIEW_THR,
         "unknown_threshold": REVIEW_THR,
@@ -754,8 +798,7 @@ def cmd_enroll(args):
         "counts": counts,
         "records": records,
     }
-    with open(GALLERY_META, "w", encoding="utf-8") as f:
-        json.dump(meta, f, ensure_ascii=False, indent=2)
+    save_gallery(embs_arr, names, sources, scores, boxes, meta)
 
     print(f"\n[saved] {GALLERY_PATH}")
     print(f"[saved] {GALLERY_META}")
@@ -824,6 +867,7 @@ def cmd_recognize(args):
 def cmd_verify(args):
     match_thr = args.thr if args.thr is not None else PAIR_MATCH_THR
     review_thr = args.review_thr if args.review_thr is not None else PAIR_REVIEW_THR
+    validate_thresholds(match_thr, review_thr)
 
     det = YuNet()
     rec = SFace()

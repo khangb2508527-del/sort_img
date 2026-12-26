@@ -13,12 +13,15 @@ from __future__ import annotations
 
 import argparse
 import csv
+from contextlib import contextmanager
 import datetime as dt
 import hashlib
 import json
 import os
 import shutil
 import sys
+import tempfile
+import uuid
 from pathlib import Path
 
 import numpy as np
@@ -54,21 +57,50 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-def unique_dest(dest_dir, filename, sha, mode):
-    """Chọn đích không trùng. Trả (path, skip) — skip=True nếu file y hệt đã có."""
-    target = dest_dir / filename
-    if not target.exists():
-        return target, False
+def path_exists(path):
+    """Treat dangling symlinks as occupied paths, too."""
+    return os.path.lexists(path)
+
+
+def ensure_within(path, root):
+    """Reject traversal and output paths redirected by symlinks."""
+    path = Path(path)
+    root = Path(root).resolve()
     try:
-        if sha256_file(target) == sha:
-            return target, True
-    except OSError:
-        pass
+        rel = path.absolute().relative_to(root)
+    except ValueError as exc:
+        raise ValueError(f"Đường dẫn ngoài thư mục kết quả: {path}") from exc
+    current = root
+    for part in rel.parts:
+        if part == "..":
+            raise ValueError(f"Đường dẫn không hợp lệ: {path}")
+        current = current / part
+        if current.is_symlink():
+            raise ValueError(f"Không sử dụng đường dẫn liên kết: {current}")
+    if not path.resolve().is_relative_to(root):
+        raise ValueError(f"Đường dẫn ngoài thư mục kết quả: {path}")
+    return path
+
+
+def disjoint_dirs(first, second):
+    first, second = Path(first).resolve(), Path(second).resolve()
+    return not (first.is_relative_to(second) or second.is_relative_to(first))
+
+
+def unique_dest(dest_dir, filename, sha, mode, reserved=None):
+    """Choose an unused destination; never follow a symlink or replace a file."""
+    dest_dir = Path(dest_dir)
     stem, suffix = os.path.splitext(filename)
-    for i in range(2, 1000):
-        target = dest_dir / f"{stem}_{i}{suffix}"
-        if not target.exists():
+    for i in range(1, 10000):
+        target = dest_dir / (filename if i == 1 else f"{stem}_{i}{suffix}")
+        if reserved is not None and target in reserved:
+            if reserved[target] == sha:
+                return target, True
+            continue
+        if not path_exists(target):
             return target, False
+        if target.is_symlink() or not target.is_file():
+            continue
         try:
             if sha256_file(target) == sha:
                 return target, True
@@ -77,38 +109,119 @@ def unique_dest(dest_dir, filename, sha, mode):
     raise RuntimeError(f"quá nhiều file trùng tên trong {dest_dir}")
 
 
-def place_file(src, dest_dir, mode, sha, dry_run):
-    """Copy/move/hardlink; trả (dest, action). action = copied|moved|hardlinked|skipped."""
-    target, same = unique_dest(dest_dir, src.name, sha, mode)
+def copy_verified(src, dest, sha):
+    """Stage and verify bytes; publish without overwriting an existing file."""
+    fd, name = tempfile.mkstemp(prefix=".sort-", suffix=".tmp", dir=dest.parent)
+    os.close(fd)
+    tmp = Path(name)
+    try:
+        with src.open("rb") as source, tmp.open("wb") as staged:
+            shutil.copyfileobj(source, staged)
+            staged.flush()
+            os.fsync(staged.fileno())
+        if sha256_file(tmp) != sha:
+            raise RuntimeError(f"Nội dung nguồn thay đổi trong lúc copy: {src}")
+        # Preserve timestamps without making a temporary link read-only on Windows.
+        stat = src.stat()
+        os.utime(tmp, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        try:
+            os.link(tmp, dest)
+        except FileExistsError:
+            raise
+        except OSError:
+            # Filesystems without hardlinks still get exclusive creation.
+            owned = False
+            try:
+                with dest.open("xb") as target, tmp.open("rb") as source:
+                    owned = True
+                    shutil.copyfileobj(source, target)
+                    target.flush()
+                    os.fsync(target.fileno())
+                shutil.copystat(tmp, dest)
+            except BaseException:
+                if owned:
+                    dest.unlink(missing_ok=True)
+                raise
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def place_file(src, dest_dir, mode, sha, dry_run, *, reserved=None, before_move=None):
+    """Copy/move/link without overwriting; journal before removing the source."""
+    src, dest_dir = Path(src), Path(dest_dir)
+    if src.is_symlink():
+        raise ValueError(f"Không di chuyển/copy liên kết nguồn: {src}")
+    target, same = unique_dest(dest_dir, src.name, sha, mode, reserved)
     if same:
         return target, "skipped"
     if dry_run:
-        return target, "would_" + ("move" if mode == "move" else mode)
+        if reserved is not None:
+            reserved[target] = sha
+        return target, "would_" + mode
     dest_dir.mkdir(parents=True, exist_ok=True)
-    if mode == "move":
-        shutil.move(str(src), str(target))
-        return target, "moved"
     if mode == "hardlink":
         try:
             os.link(src, target)
-            return target, "hardlinked"
+        except FileExistsError:
+            raise
         except OSError:
-            shutil.copy2(src, target)
-            return target, "copied"
-    shutil.copy2(src, target)
+            pass
+        else:
+            try:
+                if sha256_file(target) != sha:
+                    raise RuntimeError(f"Nội dung nguồn đã thay đổi: {src}")
+            except BaseException:
+                target.unlink(missing_ok=True)
+                raise
+            return target, "hardlinked"
+    copy_verified(src, target, sha)
+    if mode == "move":
+        # A failed journal write must not remove the only source.
+        try:
+            if before_move is not None:
+                before_move(target)
+            if sha256_file(src) != sha:
+                raise RuntimeError(f"Nội dung nguồn đã thay đổi: {src}")
+            src.unlink()
+        except BaseException:
+            # If the journal was written, an undo will see that the dest is absent.
+            if target.is_file() and sha256_file(target) == sha:
+                target.unlink()
+            raise
+        return target, "moved"
     return target, "copied"
 
 
-def remove_empty_dirs(root):
-    root = Path(root)
-    if not root.is_dir():
+@contextmanager
+def exclusive_output(out_dir, dry_run=False):
+    if dry_run:
+        yield
         return
-    for p in sorted(root.rglob("*"), key=lambda x: len(x.parts), reverse=True):
-        if p.is_dir():
-            try:
-                p.rmdir()
-            except OSError:
-                pass
+    out_dir.mkdir(parents=True, exist_ok=True)
+    lock = out_dir / ".sort.lock"
+    try:
+        with lock.open("x", encoding="utf-8") as f:
+            f.write(str(os.getpid()))
+    except FileExistsError as exc:
+        raise RuntimeError(f"Thư mục đang được sử dụng: {lock}") from exc
+    try:
+        yield
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+@contextmanager
+def atomic_text(path, **kwargs):
+    fd, name = tempfile.mkstemp(prefix=".report-", suffix=".tmp", dir=path.parent)
+    tmp = Path(name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", **kwargs) as f:
+            yield f
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------------------
@@ -122,6 +235,13 @@ def load_gallery_for_sort():
             f"Chạy: python face_system.py enroll people"
         )
     embs, names, _sources, _scores, _boxes, meta = fs.load_gallery()
+    # Distinct gallery labels must not collide after Windows-safe normalization.
+    by_dir = {}
+    for name in set(names):
+        key = fs.safe_name(name).casefold()
+        if key in by_dir and by_dir[key] != name:
+            raise RuntimeError(f"Tên người trùng thư mục: {by_dir[key]!r}, {name!r}")
+        by_dir[key] = name
     return embs, names, meta
 
 
@@ -159,6 +279,7 @@ def detect_and_match(det, rec, img, embs, names, args):
         matches.append({
             "box": [float(v) for v in box],
             "score": float(score),
+            "landmarks": np.asarray(lm).tolist(),
             "status": m["status"],
             "name": m["name"],
             "candidate": m["candidate"],
@@ -205,6 +326,8 @@ def choose_outcome(matches, policy):
 def append_manifest(out_dir, record):
     with open(out_dir / MANIFEST, "a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
 
 
 def write_reports(out_dir, run_id, stats, rows, dry_run):
@@ -217,11 +340,11 @@ def write_reports(out_dir, run_id, stats, rows, dry_run):
         "results": rows,
     }
     json_path = out_dir / REPORT_JSON
-    with open(json_path, "w", encoding="utf-8") as f:
+    with atomic_text(json_path) as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
     csv_path = out_dir / REPORT_CSV
-    with open(csv_path, "w", encoding="utf-8", newline="") as f:
+    with atomic_text(csv_path, newline="") as f:
         w = csv.writer(f)
         w.writerow(["file", "decision", "person", "candidate", "sim", "second",
                     "faces", "action", "dest", "error"])
@@ -242,74 +365,88 @@ def write_reports(out_dir, run_id, stats, rows, dry_run):
 
 
 def undo_last(out_dir, run_id=None, dry_run=False):
-    manifest = out_dir / MANIFEST
-    if not manifest.exists():
+    out_dir = Path(out_dir).resolve()
+    manifest = ensure_within(out_dir / MANIFEST, out_dir)
+    if not manifest.is_file():
         print(f"[!] Không có manifest: {manifest}")
         return 1
     records = []
-    with open(manifest, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if not line:
+    with manifest.open(encoding="utf-8") as f:
+        for line_number, line in enumerate(f, 1):
+            if not line.strip():
                 continue
             try:
-                records.append(json.loads(line))
-            except json.JSONDecodeError:
-                pass
-    if not records:
-        print("[!] Manifest rỗng")
-        return 1
+                row = json.loads(line)
+                if not isinstance(row, dict):
+                    raise ValueError("record is not an object")
+                records.append(row)
+            except (ValueError, json.JSONDecodeError):
+                # Do not act on an incomplete/untrusted journal.
+                print(f"[!] Manifest lỗi tại dòng {line_number}; chưa hoàn tác")
+                return 1
+    def key(r):
+        return (r.get("run_id"), r.get("src"), r.get("dest"))
+    already = {key(r) for r in records if r.get("action") == "undone"}
+    placed = [r for r in records if r.get("action") in ("copied", "moved", "hardlinked")
+              and key(r) not in already]
     if run_id in (None, "last"):
-        placed_actions = ("copied", "moved", "hardlinked")
-        placed = [r for r in records if r.get("action") in placed_actions]
         if not placed:
-            print("[!] Không có lần chạy nào đã copy/move file")
+            print("[!] Không có lần chạy nào còn cần hoàn tác")
             return 1
         run_id = placed[-1].get("run_id")
-    picked = [r for r in records if r.get("run_id") == run_id]
+    picked = [r for r in placed if r.get("run_id") == run_id]
     if not picked:
-        print(f"[!] Không tìm thấy run_id: {run_id}")
+        print(f"[!] Không tìm thấy run_id cần hoàn tác: {run_id}")
         return 1
 
     undone = skipped = 0
     for r in reversed(picked):
-        action = r.get("action")
-        if action not in ("copied", "moved", "hardlinked"):
-            continue
-        src = Path(r["src"])
-        dest = Path(r["dest"])
-        if not dest.exists():
-            skipped += 1
-            continue
         try:
+            action = r["action"]
+            src, dest = Path(r["src"]), Path(r["dest"])
+            # Manifest data must not grant permission to remove arbitrary files.
+            if not src.is_absolute() or not dest.is_absolute() or src == dest:
+                raise ValueError("đường dẫn manifest không hợp lệ")
+            ensure_within(dest, out_dir)
+            sha = r.get("sha256")
+            if not isinstance(sha, str) or len(sha) != 64:
+                raise ValueError("thiếu checksum")
+            if not path_exists(dest):
+                # A prior undo may have finished before its journal append.
+                if action == "moved" and (not src.is_file() or sha256_file(src) != sha):
+                    raise ValueError("không thấy bản nguồn hoặc đích nguyên vẹn")
+                if not dry_run:
+                    append_manifest(out_dir, {"run_id": run_id, "action": "undone",
+                                               "src": str(src), "dest": str(dest)})
+                undone += 1
+                continue
+            if sha256_file(dest) != sha:
+                raise ValueError("file đích đã bị sửa")
             if action == "moved":
-                if src.exists():
-                    print(f"[skip] nguồn đã tồn tại: {src}")
-                    skipped += 1
-                    continue
-                if dry_run:
-                    print(f"[dry] move back {dest} -> {src}")
-                else:
+                root = Path(r["input_root"]) if r.get("input_root") else None
+                if root is not None:
+                    ensure_within(src, root)
+                if src.is_symlink() or any(p.is_symlink() for p in src.parents):
+                    raise ValueError("đường dẫn nguồn là liên kết")
+                if path_exists(src):
+                    # A move may have stopped after its journal entry, before unlink.
+                    if not src.is_file() or sha256_file(src) != sha:
+                        raise ValueError("nguồn đã tồn tại với nội dung khác")
+                elif not dry_run:
                     src.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.move(str(dest), str(src))
-                undone += 1
+                    copy_verified(dest, src, sha)
+            if dry_run:
+                print(f"[dry] undo {action}: {dest}")
             else:
-                if r.get("sha256") and sha256_file(dest) != r["sha256"]:
-                    print(f"[skip] file đã bị sửa: {dest}")
-                    skipped += 1
-                    continue
-                if dry_run:
-                    print(f"[dry] xóa {dest}")
-                else:
-                    dest.unlink()
-                undone += 1
-        except OSError as e:
-            print(f"[warn] không hoàn tác được {dest}: {e}")
+                dest.unlink()
+                append_manifest(out_dir, {"run_id": run_id, "action": "undone",
+                                           "src": str(src), "dest": str(dest)})
+            undone += 1
+        except (OSError, ValueError, TypeError, KeyError, RuntimeError) as e:
+            print(f"[skip] {r.get('dest')}: {e}")
             skipped += 1
-    if not dry_run:
-        remove_empty_dirs(out_dir)
     print(f"[undo] run={run_id}: {undone} đã hoàn tác, {skipped} bỏ qua")
-    return 0
+    return int(skipped > 0)
 
 
 # ---------------------------------------------------------------------------
@@ -339,16 +476,43 @@ def parse_args(argv=None):
                     help="cạnh nhỏ nhất của mặt (pixel ảnh gốc)")
     ap.add_argument("--score-th", type=float, default=fs.SCORE_TH, help="ngưỡng phát hiện YuNet")
     ap.add_argument("--nms-th", type=float, default=fs.NMS_TH, help="ngưỡng NMS")
-    return ap.parse_args(argv)
+    args = ap.parse_args(argv)
+    try:
+        fs.validate_thresholds(args.thr, args.review_thr, args.margin)
+        if not (0 <= args.score_th <= 1 and 0 <= args.nms_th <= 1 and
+                np.isfinite(args.min_face_px) and args.min_face_px > 0):
+            raise ValueError("Ngưỡng detect/NMS phải trong [0,1], kích thước mặt phải > 0")
+    except ValueError as exc:
+        ap.error(str(exc))
+    return args
 
 
 def main(argv=None):
     args = parse_args(argv)
-    in_dir = Path(args.input)
-    out_dir = Path(args.output)
+    in_dir = Path(args.input).resolve()
+    out_dir = Path(args.output).resolve()
+    if not args.undo and not disjoint_dirs(in_dir, out_dir):
+        print("[!] Thư mục đầu vào và kết quả không được trùng hoặc chứa nhau")
+        return 1
+    if not args.undo and not in_dir.is_dir():
+        print(f"[!] Không tìm thấy thư mục đầu vào: {in_dir}")
+        return 1
+    if args.undo and not out_dir.is_dir():
+        print(f"[!] Không tìm thấy thư mục kết quả: {out_dir}")
+        return 1
+    try:
+        with exclusive_output(out_dir, args.dry_run):
+            if args.undo:
+                return undo_last(out_dir, args.undo, args.dry_run)
+            return run_sort(args, in_dir, out_dir)
+    except KeyboardInterrupt:
+        return 130
+    except Exception as exc:
+        print(f"[!] {exc}")
+        return 1
 
-    if args.undo:
-        return undo_last(out_dir, args.undo, args.dry_run)
+
+def run_sort(args, in_dir, out_dir):
 
     if not in_dir.is_dir():
         print(f"[!] Không tìm thấy thư mục đầu vào: {in_dir}")
@@ -367,7 +531,7 @@ def main(argv=None):
         print("[!] Không có ảnh nào trong thư mục đầu vào")
         return 1
 
-    run_id = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
+    run_id = dt.datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + uuid.uuid4().hex[:8]
     if not args.dry_run:
         out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -381,9 +545,14 @@ def main(argv=None):
         "total": len(files), "processed": 0, "duplicates": 0,
         "match": 0, "review": 0, "unknown": 0, "no_face": 0, "multi": 0,
         "errors": 0, "copied": 0, "moved": 0, "hardlinked": 0, "skipped": 0,
+        "would_copy": 0, "would_move": 0, "would_hardlink": 0,
     }
     rows = []
     seen_hashes = {}
+    reserved = {}
+    if not args.dry_run:
+        for leaf in (MANIFEST, REPORT_JSON, REPORT_CSV):
+            ensure_within(out_dir / leaf, out_dir)
 
     for idx, path in enumerate(files, 1):
         rel = os.path.relpath(path, in_dir)
@@ -399,27 +568,52 @@ def main(argv=None):
             row["sha256"] = sha
             if sha in seen_hashes:
                 row.update(decision="duplicate", action="skipped_duplicate",
-                           dest=str(seen_hashes[sha]))
+                           dest=os.path.relpath(seen_hashes[sha], out_dir))
                 stats["duplicates"] += 1
                 stats["skipped"] += 1
                 rows.append(row)
                 print("DUPLICATE")
                 continue
 
-            img = fs.load_image(str(path))
-            h, w = img.shape[:2]
-            row["width"], row["height"] = w, h
-            matches = detect_and_match(det, rec, img, embs, names, args)
+            try:
+                img = fs.load_image(str(path))
+                h, w = img.shape[:2]
+                row["width"], row["height"] = w, h
+                matches = detect_and_match(det, rec, img, embs, names, args)
+            except Exception as exc:
+                # Corrupt or undecodable input is itself a useful review artifact.
+                img, matches = None, []
+                row["error"] = str(exc)
             row["faces_count"] = len(matches)
             row["faces"] = matches
             if matches:
                 row["sim"] = matches[0]["sim"]
                 row["second"] = matches[0]["second"]
 
-            decision, person, candidate, subdir = choose_outcome(matches, args.policy)
+            if img is None:
+                decision, person, candidate, subdir = "error", None, None, Path(DIR_ERRORS)
+            else:
+                decision, person, candidate, subdir = choose_outcome(matches, args.policy)
             row.update(decision=decision, person=person, candidate=candidate)
 
-            dest, action = place_file(path, out_dir / subdir, args.mode, sha, args.dry_run)
+            def journal(dest, action):
+                append_manifest(out_dir, {
+                    "run_id": run_id, "ts": dt.datetime.now().isoformat(timespec="seconds"),
+                    "mode": args.mode, "action": action,
+                    "input_root": str(in_dir), "src": str(path.absolute()),
+                    "dest": str(dest.absolute()), "sha256": sha,
+                    "decision": decision, "person": person, "sim": row["sim"],
+                })
+            dest_dir = ensure_within(out_dir / subdir, out_dir)
+            dest, action = place_file(path, dest_dir, args.mode, sha, args.dry_run,
+                                      reserved=reserved, before_move=lambda target: journal(target, "moved"))
+            if not args.dry_run and action != "moved":
+                try:
+                    journal(dest, action)
+                except BaseException:
+                    if action in ("copied", "hardlinked") and sha256_file(dest) == sha:
+                        dest.unlink()
+                    raise
             row["dest"] = os.path.relpath(dest, out_dir)
             row["action"] = action
 
@@ -439,39 +633,20 @@ def main(argv=None):
                 stats[action] += 1
 
             if args.save_crops and not args.dry_run and matches:
-                crop_dir = out_dir / DIR_CROPS
-                crop_dir.mkdir(parents=True, exist_ok=True)
-                for fi, m in enumerate(matches):
-                    box = m["box"]
-                    lm_img = None
-                    # lấy lại landmark từ detect để align chính xác
-                    for b, lm, _s in det.detect(img, score_th=args.score_th,
-                                                nms_th=args.nms_th,
-                                                min_face_px=args.min_face_px):
-                        if np.allclose(b, box, atol=1.0):
-                            lm_img = lm
-                            break
-                    if lm_img is None:
-                        continue
-                    face = fs.align_face(img, lm_img)
+                try:
+                    crop_dir = ensure_within(out_dir / DIR_CROPS, out_dir)
+                    crop_dir.mkdir(parents=True, exist_ok=True)
                     from PIL import Image
-                    Image.fromarray(face).save(
-                        crop_dir / f"{path.stem}_face{fi}_{decision}.jpg", quality=92
-                    )
-
-            if not args.dry_run:
-                append_manifest(out_dir, {
-                    "run_id": run_id,
-                    "ts": dt.datetime.now().isoformat(timespec="seconds"),
-                    "mode": args.mode,
-                    "action": action,
-                    "src": str(path.resolve()),
-                    "dest": str(dest.resolve()),
-                    "sha256": sha,
-                    "decision": decision,
-                    "person": person,
-                    "sim": row["sim"],
-                })
+                    for fi, m in enumerate(matches):
+                        if "landmarks" not in m:
+                            continue
+                        face = fs.align_face(img, np.asarray(m["landmarks"]))
+                        crop = crop_dir / f"{fs.safe_name(path.stem)}_{sha[:12]}_face{fi}.jpg"
+                        if not path_exists(crop):
+                            with crop.open("xb") as f:
+                                Image.fromarray(face).save(f, format="JPEG", quality=92)
+                except Exception as exc:
+                    row["crop_error"] = str(exc)
             seen_hashes[sha] = dest
             stats["processed"] += 1
             rows.append(row)
@@ -516,6 +691,7 @@ def main(argv=None):
     print(f"Đã copy/move/link:   {stats['copied']}/{stats['moved']}/{stats['hardlinked']}")
     print(f"Bỏ qua (đã có):      {stats['skipped']}")
     if args.dry_run:
+        print(f"Copy/move/link dự kiến: {stats['would_copy']}/{stats['would_move']}/{stats['would_hardlink']}")
         print("\n[dry-run] Không ghi file nào.")
     else:
         print(f"\n[saved] JSON: {json_path}")

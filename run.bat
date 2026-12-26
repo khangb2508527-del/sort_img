@@ -1,7 +1,8 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-set PY=python
+set "PY=python"
+if exist ".venv\Scripts\python.exe" set "PY=.venv\Scripts\python.exe"
 
 :menu
 echo.
@@ -18,26 +19,27 @@ echo   7. Gom cum anh _unknown
 echo   8. Hoan tac lan sort gan nhat
 echo   0. Thoat
 echo.
+set "choice="
 set /p choice=Chon: 
 
 if "%choice%"=="1" (
-  %PY% face_system.py download
+  "%PY%" face_system.py download
   goto menu
 )
 if "%choice%"=="2" (
-  %PY% face_system.py enroll people
+  "%PY%" face_system.py enroll people
   goto menu
 )
 if "%choice%"=="3" (
-  %PY% face_system.py gallery
+  "%PY%" face_system.py gallery
   goto menu
 )
 if "%choice%"=="4" (
-  %PY% phan_loai.py --dry-run
+  "%PY%" phan_loai.py --dry-run
   goto menu
 )
 if "%choice%"=="5" (
-  %PY% phan_loai.py
+  "%PY%" phan_loai.py
   goto menu
 )
 if "%choice%"=="6" (
@@ -45,11 +47,11 @@ if "%choice%"=="6" (
   goto menu
 )
 if "%choice%"=="7" (
-  %PY% gom_cum.py
+  "%PY%" gom_cum.py
   goto menu
 )
 if "%choice%"=="8" (
-  %PY% phan_loai.py --undo
+  "%PY%" phan_loai.py --undo
   goto menu
 )
 if "%choice%"=="0" exit /b 0

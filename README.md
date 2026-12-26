@@ -83,7 +83,7 @@ python phan_loai.py -i "D:\Anh" -o "D:\Anh_da_phan_loai" --policy all
 python phan_loai.py -o "D:\Anh_da_phan_loai" --undo
 ```
 
-Chạy lại nhiều lần không tạo file trùng: ảnh đã có (cùng SHA256) sẽ được bỏ qua.
+Chạy lại cùng bộ ảnh với phân loại không đổi sẽ bỏ qua ảnh đã có cùng tên/nội dung SHA256. Ảnh trùng SHA256 trong một lần chạy cũng được bỏ qua; nếu đổi gallery, kết quả cũ ở thư mục phân loại khác vẫn được giữ để tránh xóa nhầm.
 
 ## Ngưỡng nhận diện
 
@@ -160,3 +160,66 @@ Test sẽ kiểm tra NMS, align, tên file an toàn, và (nếu có model/ảnh 
 | `danh_gia.py` | đo cosine trên `pairs/`, gợi ý ngưỡng |
 | `plan.md` | kế hoạch triển khai |
 | `run.bat` | menu tiện dụng trên Windows |
+
+## Cài đặt và chạy trên Linux / Zorin OS
+
+Công cụ Python dùng cùng mã nguồn trên Windows và Linux, không gọi DLL/EXE riêng
+của Windows. Trên Zorin OS (nền Ubuntu), cài Python 3 và venv nếu chưa có:
+
+```bash
+sudo apt update
+sudo apt install python3 python3-venv python3-pip git
+git clone https://github.com/khangb2508527-del/sort_img.git
+cd sort_img
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python face_system.py download
+python -m unittest discover -s tests -v
+python phan_loai.py -i "/đường/dẫn/ảnh" -o "/đường/dẫn/kết quả" --dry-run
+bash run.sh
+```
+
+Trên Windows PowerShell, tương đương:
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe face_system.py download
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\run.bat
+```
+
+Menu tự chọn Python trong `.venv` nếu có. Trên Linux có thể đặt
+`SORT_IMG_PYTHON=/đường/dẫn/python`. Có thể đặt biến môi trường
+`SORT_IMG_MODEL_DIR` (cả hai hệ điều hành) để lưu model/gallery ở ngoài checkout,
+ví dụ `export SORT_IMG_MODEL_DIR="$HOME/.local/share/sort_img/models"`. Khi đổi
+thư mục model, tải model và enroll lại gallery trong thư mục mới.
+
+Sử dụng UTF-8, đặt đường dẫn có dấu cách trong dấu ngoặc kép. Không dùng chung
+thư mục kết quả Windows/Linux cho lệnh undo: manifest dùng đường dẫn tuyệt đối
+của máy đã tạo nó. Model, gallery và ảnh đầu vào có thể chuyển hệ máy; nên
+enroll lại sau khi chuyển nếu đổi model hoặc cấu trúc nguồn.
+
+## Bảo toàn dữ liệu và kiểm thử
+
+- Đầu vào và đầu ra không được trùng hoặc nằm trong nhau. Liên kết tượng trưng
+  không được quét như ảnh; các đích bị chuyển hướng qua symlink bị từ chối.
+- Copy/move xác minh SHA256; move ghi manifest trước khi xóa nguồn. File trùng
+  được giữ, không xóa bản nguồn; hardlink chia sẻ nội dung với nguồn nên **không
+  sửa** một trong hai file nếu muốn giữ nguyên bản còn lại.
+- `--undo` kiểm tra checksum cả move/copy/link, không ghi đè nguồn đã thay đổi,
+  và báo lỗi nếu manifest bị hỏng. Báo cáo và crop chẩn đoán được giữ lại.
+  Khóa `.sort.lock` ngăn hai tiến trình ghi cùng đầu ra; chỉ xóa khóa cũ sau
+  khi chắc chắn không còn tiến trình chạy.
+- `--overwrite` của gom cụm chỉ thay thế cụm/báo cáo sau khi tạo kết quả mới;
+  các file khác trong thư mục đầu ra được giữ. Nếu mất điện hoặc lỗi rollback, thư mục tạm `.cluster-backup-*` giữ bản cũ để khôi phục. Promote cùng ảnh/tên nhiều lần
+  không tạo thêm bản sao.
+- Model có checksum xác minh, gallery NPZ chứa metadata cùng embedding; append
+  lỗi giữ nguyên gallery cũ thay vì ghi đè. Ảnh lỗi được đưa vào `_errors/`.
+- Các mẫu hiện có vẫn được giữ để tái hiện test; dữ liệu mới trong thư mục ảnh,
+  kết quả và gallery đã được thêm vào `.gitignore`. Các file đã được Git theo
+  dõi trước đó vẫn có thể xuất hiện trong diff; không commit ảnh hoặc embedding
+  riêng tư lên repo công khai. Chỉ xử lý ảnh đã được phép sử dụng.
+- Workflow `Tests` kiểm thử Windows và Ubuntu. Các test dữ liệu/đường dẫn dùng
+  file tổng hợp trong thư mục tạm.

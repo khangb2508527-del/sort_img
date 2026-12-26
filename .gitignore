@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+*.part
+*.tmp
+.sort.lock
+# Protect newly generated local images, embeddings and reports from accidental commits.
+img_in/
+people/
+classified/
+pairs/
+ket_qua_phan_loai/
+cum_nguoi/
+models/gallery.npz
+models/gallery_meta.json
+models/backup/

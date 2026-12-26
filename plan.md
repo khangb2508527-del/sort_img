@@ -94,3 +94,17 @@ python -m unittest discover -s tests -v
 - Thêm ảnh cận mặt cho từng người trong `people/` để tăng độ chính xác.
 - Duyệt `_review` và `cum_nguoi/contact_sheet.html`, promote các cụm đúng.
 - GUI Tkinter và đóng gói `.exe` nếu cần dùng thường xuyên.
+
+## P4 — An toàn dữ liệu, đa nền tảng và CI
+
+- [x] Move ghi journal trước khi xóa nguồn, copy tạm + SHA256, undo kiểm checksum và không ghi đè nguồn.
+- [x] Từ chối nguồn/đích chồng lấn, symlink đích, tên người xung đột, ngưỡng không hợp lệ.
+- [x] Gom cụm tạo kết quả tạm rồi thay thế có rollback; không xóa cụm cũ trước khi inference thành công.
+- [x] Model xác minh checksum; gallery NPZ có metadata nội bộ, append lỗi không xóa gallery.
+- [x] Menu Windows/Linux, venv, UTF-8, đường dẫn trên ổ đĩa khác và tùy chọn thư mục model riêng.
+- [x] Test hồi quy lỗi file/giao dịch, test model và workflow Windows + Ubuntu.
+- [x] Kiểm thử CLI trên Linux với ảnh trắng, ảnh hỏng và tên đường dẫn tiếng Việt.
+
+Cần xác minh Windows qua CI và chạy thực tế trên máy Zorin của người dùng khi
+có môi trường đó. Chất lượng nhận diện phụ thuộc ảnh mẫu đã được người dùng
+duyệt và ngưỡng; không thể coi vài ảnh mẫu là kiểm chứng độ chính xác tổng quát.
