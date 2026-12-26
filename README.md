@@ -223,3 +223,9 @@ enroll lại sau khi chuyển nếu đổi model hoặc cấu trúc nguồn.
   riêng tư lên repo công khai. Chỉ xử lý ảnh đã được phép sử dụng.
 - Workflow `Tests` kiểm thử Windows và Ubuntu. Các test dữ liệu/đường dẫn dùng
   file tổng hợp trong thư mục tạm.
+
+- Lệnh `python face_system.py recognize "ảnh.jpg" --out "debug.jpg"` từ chối
+  ghi đè ảnh nguồn (kể cả hardlink/symlink). Nếu ảnh debug đã tồn tại, chỉ
+  dùng `--overwrite-debug` khi muốn thay chính ảnh debug đó.
+- CSV bảo vệ trường văn bản bắt đầu bằng ký tự công thức của Excel/LibreOffice;
+  JSON vẫn giữ tên/nhãn gốc nguyên vẹn.

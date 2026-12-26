@@ -820,7 +820,56 @@ def cmd_gallery(_args):
     return 0
 
 
-def draw_results(img, results, out_path):
+def validate_debug_destination(image_path, out_path, overwrite=False):
+    source = Path(image_path)
+    dest = Path(out_path)
+    # samefile also detects different names referring to the same inode (hardlink).
+    if source.resolve() == dest.resolve() or (
+        source.exists() and dest.exists() and os.path.samefile(source, dest)
+    ):
+        raise ValueError("Không ghi ảnh debug đè lên ảnh nguồn")
+    if dest.is_symlink():
+        raise ValueError("Không ghi ảnh debug vào liên kết")
+    if os.path.lexists(dest):
+        if not overwrite:
+            raise FileExistsError(f"Ảnh debug đã tồn tại: {dest}; dùng --overwrite-debug nếu muốn thay thế")
+        if not dest.is_file():
+            raise ValueError(f"Đích ảnh debug không phải file: {dest}")
+
+
+def save_debug_image(pil, out_path, overwrite=False):
+    """Write a complete image before publishing; never clobber without permission."""
+    dest = Path(out_path)
+    fd, name = tempfile.mkstemp(prefix=".debug-", suffix=dest.suffix, dir=dest.parent)
+    os.close(fd)
+    temp = Path(name)
+    try:
+        pil.save(temp)
+        if overwrite:
+            os.replace(temp, dest)
+        else:
+            try:
+                os.link(temp, dest)
+            except FileExistsError:
+                raise
+            except OSError:
+                # FAT/exFAT may not support hardlinks; exclusive creation still
+                # prevents overwriting a file that appeared after validation.
+                owned = False
+                try:
+                    with dest.open("xb") as output:
+                        owned = True
+                        with temp.open("rb") as source:
+                            shutil.copyfileobj(source, output)
+                except BaseException:
+                    if owned:
+                        dest.unlink(missing_ok=True)
+                    raise
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def draw_results(img, results, out_path, overwrite=False):
     pil = Image.fromarray(np.asarray(img, dtype=np.uint8))
     draw = ImageDraw.Draw(pil)
     try:
@@ -836,10 +885,12 @@ def draw_results(img, results, out_path):
         draw.rectangle([x1, max(0, y1 - 22), x1 + tw + 6, y1], fill=color)
         draw.text((x1 + 3, max(0, y1 - 20)), txt, fill=(0, 0, 0), font=font)
         draw.text((x1 + 3, y2 + 4), f"det={score:.2f}", fill=(255, 255, 255), font=font)
-    pil.save(out_path)
+    save_debug_image(pil, out_path, overwrite)
 
 
 def cmd_recognize(args):
+    if args.out:
+        validate_debug_destination(args.image, args.out, args.overwrite_debug)
     embs, names, sources, scores, boxes, meta = load_gallery()
     match_thr = args.thr if args.thr is not None else float(meta.get("match_threshold", MATCH_THR))
     review_thr = args.review_thr if args.review_thr is not None else float(meta.get("review_threshold", REVIEW_THR))
@@ -859,7 +910,10 @@ def cmd_recognize(args):
         print(f"  {m['status']:7s} {shown:24s} sim={m['sim']:.3f} det={score:.3f} "
               f"box={[int(v) for v in box]}")
     if args.out:
-        draw_results(img, results, args.out)
+        # Revalidate immediately before publication, in case the path changed
+        # during inference.
+        validate_debug_destination(args.image, args.out, args.overwrite_debug)
+        draw_results(img, results, args.out, args.overwrite_debug)
         print(f"[saved] {args.out}")
     return 0
 
@@ -908,6 +962,8 @@ def main():
     p.add_argument("--review-thr", type=float, default=None)
     p.add_argument("--margin", type=float, default=None)
     p.add_argument("--out", default=None, help="ảnh debug có box (tuỳ chọn)")
+    p.add_argument("--overwrite-debug", action="store_true",
+                   help="cho phép thay ảnh debug cũ, không bao giờ ghi đè ảnh nguồn")
     p.set_defaults(func=cmd_recognize)
 
     p = sub.add_parser("verify", help="so sánh 2 ảnh")

@@ -330,6 +330,14 @@ def append_manifest(out_dir, record):
         os.fsync(f.fileno())
 
 
+def csv_text(value):
+    """Prevent filenames or labels from becoming formulas in spreadsheet apps."""
+    value = str(value) if value is not None else ""
+    if value.lstrip().startswith(("=", "+", "-", "@")) or value.startswith(("\t", "\r", "\n")):
+        return "'" + value
+    return value
+
+
 def write_reports(out_dir, run_id, stats, rows, dry_run):
     if dry_run:
         return None, None
@@ -350,16 +358,16 @@ def write_reports(out_dir, run_id, stats, rows, dry_run):
                     "faces", "action", "dest", "error"])
         for r in rows:
             w.writerow([
-                r.get("file", ""),
-                r.get("decision", ""),
-                r.get("person") or "",
-                r.get("candidate") or "",
+                csv_text(r.get("file", "")),
+                csv_text(r.get("decision", "")),
+                csv_text(r.get("person")),
+                csv_text(r.get("candidate")),
                 f"{r.get('sim', 0.0):.4f}",
                 f"{r.get('second', -1.0):.4f}",
                 r.get("faces_count", 0),
-                r.get("action", ""),
-                r.get("dest", ""),
-                r.get("error", ""),
+                csv_text(r.get("action", "")),
+                csv_text(r.get("dest", "")),
+                csv_text(r.get("error", "")),
             ])
     return json_path, csv_path
 

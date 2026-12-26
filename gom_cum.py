@@ -242,8 +242,8 @@ def cmd_cluster(args):
             w.writerow(["cluster", "file", "det_score", "sim_to_centroid", "source"])
             for c in report["clusters"]:
                 for m in c["members"]:
-                    w.writerow([c["name"], m["file"], f"{m['det_score']:.4f}",
-                                f"{m['sim_to_centroid']:.4f}", m["source"]])
+                    w.writerow([c["name"], pl.csv_text(m["file"]), f"{m['det_score']:.4f}",
+                                f"{m['sim_to_centroid']:.4f}", pl.csv_text(m["source"])])
         sheet = contact_sheet(stage_dir, clusters)
 
         with pl.exclusive_output(out_dir):
